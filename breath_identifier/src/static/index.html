@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Breath Analysis - Person Specific</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <i class="fas fa-lungs logo"></i>
+            <h1>AI Breath Analysis</h1>
+            <p class="subtitle">Select an algorithm to analyze breathing patterns</p>
+        </div>
+        
+        <div class="input-group">
+            <div class="select-wrapper">
+                <i class="fas fa-robot"></i>
+                <select id="algorithm" class="algorithm-select">
+                    <option value="" disabled selected>Select Algorithm</option>
+                    <option value="Random Forest">Random Forest</option>
+                    <option value="Logistic Regression">Logistic Regression</option>
+                    <option value="SVM">Support Vector Machine (SVM)</option>
+                    <option value="XGBoost">XGBoost</option>
+                    <option value="LightGBM">LightGBM</option>
+                </select>
+                <i class="fas fa-chevron-down"></i>
+            </div>
+            
+            <div class="input-wrapper">
+                <i class="fas fa-user"></i>
+                <input type="text" id="personName" class="name-input" placeholder="Enter person's name" required>
+            </div>
+            
+            <button id="analyseBtn" class="analyze-btn">
+                <i class="fas fa-chart-line"></i>
+                <span>Analyze</span>
+            </button>
+
+            <button id="testBtn" class="analyze-btn" style="margin-left: 10px; background: #28a745;">
+                <i class="fas fa-flask"></i>
+                <span>Test API</span>
+            </button>
+        </div>
+
+        <div id="output" class="output-container">
+            <div class="placeholder">
+                <i class="fas fa-chart-bar"></i>
+                <p>Select an algorithm, enter a person's name, and click Analyze to see results</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Function to show error message
+        function showError(message, details = '') {
+            const output = document.getElementById('output');
+            
+            // If details is an object, try to format it nicely
+            let detailsText = '';
+            if (details) {
+                if (typeof details === 'object') {
+                    try {
+                        detailsText = JSON.stringify(details, null, 2);
+                    } catch (e) {
+                        detailsText = String(details);
+                    }
+                } else {
+                    detailsText = String(details);
+                }
+            }
+            
+            output.innerHTML = `
+                <div class="error-message">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <div>
+                        <p><strong>${message}</strong></p>
+                        ${detailsText ? `<pre class="error-details">${detailsText}</pre>` : ''}
+                        <p class="suggestion">
+                            <i class="fas fa-lightbulb"></i> Try these steps:
+                            <ol>
+                                <li>Check if the server is running</li>
+                                <li>Verify that all required data files are in the 'outputs' directory</li>
+                                <li>Check the browser's developer console for more details</li>
+                                <li>Try refreshing the page and try again</li>
+                            </ol>
+                        </p>
+                    </div>
+                </div>
+            `;
+            
+            // Log the full error to console
+            console.error('Error:', message);
+            if (detailsText) {
+                console.error('Error details:', detailsText);
+            }
+            
+            // Add a button to check server status
+            const checkStatusBtn = document.createElement('button');
+            checkStatusBtn.className = 'action-btn';
+            checkStatusBtn.innerHTML = '<i class="fas fa-sync-alt"></i> Check Server Status';
+            checkStatusBtn.onclick = checkServerStatus;
+            output.querySelector('.suggestion').appendChild(document.createElement('br'));
+            output.querySelector('.suggestion').appendChild(checkStatusBtn);
+        }
+
+        // Function to check server status
+        async function checkServerStatus() {
+            const output = document.getElementById('output');
+            const statusElement = document.createElement('div');
+            statusElement.className = 'server-status';
+            output.appendChild(statusElement);
+            
+            try {
+                statusElement.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Checking server status...';
+                
+                // Check main endpoint
+                const response = await fetch('/check_models');
+                const data = await response.json();
+                
+                let statusHtml = '<div class="status-report">';
+                statusHtml += '<h4><i class="fas fa-server"></i> Server Status</h4>';
+                
+                if (response.ok) {
+                    statusHtml += '<p class="success"><i class="fas fa-check-circle"></i> Server is running</p>';
+                    
+                    // Show output directory info
+                    statusHtml += `<p><strong>Output Directory:</strong> ${data.output_directory || 'Not found'}</p>`;
+                    
+                    // Show missing files
+                    if (data.missing_files && data.missing_files.length > 0) {
+                        statusHtml += '<p class="error"><i class="fas fa-exclamation-triangle"></i> Missing files:</p>';
+                        statusHtml += '<ul class="file-list">';
+                        data.missing_files.forEach(file => {
+                            statusHtml += `<li>${file}</li>`;
+                        });
+                        statusHtml += '</ul>';
+                    } else {
+                        statusHtml += '<p class="success"><i class="fas fa-check-circle"></i> All required files are present</p>';
+                    }
+                    
+                    // Show available files
+                    if (data.files_in_output && data.files_in_output.length > 0) {
+                        statusHtml += '<p><strong>Files in output directory:</strong></p>';
+                        statusHtml += '<ul class="file-list">';
+                        data.files_in_output.forEach(file => {
+                            statusHtml += `<li>${file}</li>`;
+                        });
+                        statusHtml += '</ul>';
+                    }
+                } else {
+                    statusHtml += '<p class="error"><i class="fas fa-times-circle"></i> Server error: ' + (data.error || 'Unknown error') + '</p>';
+                }
+                
+                statusHtml += '</div>';
+                statusElement.innerHTML = statusHtml;
+                
+            } catch (error) {
+                statusElement.innerHTML = `
+                    <div class="error-message">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <div>
+                            <p><strong>Failed to check server status</strong></p>
+                            <p>${error.message}</p>
+                            <p>Make sure the Flask server is running and accessible.</p>
+                        </div>
+                    </div>
+                `;
+                console.error('Error checking server status:', error);
+            }
+        }
+
+        // Function to export results
+        function exportResults(personName = '', algorithm = '') {
+            const resultOutput = document.querySelector('.result-output');
+            if (!resultOutput) {
+                showError('No results to export');
+                return;
+            }
+            
+            let exportText = `AI BREATH ANALYSIS REPORT\n`;
+            exportText += `==========================\n\n`;
+            exportText += `Generated on: ${new Date().toLocaleString()}\n`;
+            exportText += `Person: ${personName || 'N/A'}\n`;
+            exportText += `Algorithm Used: ${algorithm || 'N/A'}\n\n`;
+            exportText += resultOutput.innerText;
+            
+            const blob = new Blob([exportText], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `breath_analysis_${personName.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // Test API connection
+        document.getElementById('testBtn').onclick = async function() {
+            const output = document.getElementById('output');
+            output.innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Testing API connection...</p>
+                </div>
+            `;
+
+            try {
+                console.log('Testing API connection...');
+
+                const response = await fetch('/analyse', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ algorithm: 'Random Forest', personName: 'Test User' })
+                });
+
+                console.log('Test response status:', response.status);
+
+                if (response.ok) {
+                    const result = await response.json();
+                    console.log('Test result:', result);
+
+                    output.innerHTML = `
+                        <div class="result-header">
+                            <i class="fas fa-check-circle success"></i>
+                            <h3>API Test Successful</h3>
+                            <span class="algorithm-tag">Test</span>
+                        </div>
+                        <div class="result-content">
+                            <div class="result-item">
+                                <span class="label">Status:</span>
+                                <span class="value success">${result.status}</span>
+                            </div>
+                            <div class="result-item">
+                                <span class="label">Algorithm:</span>
+                                <span class="value">${result.algorithm}</span>
+                            </div>
+                            <div class="result-item">
+                                <span class="label">Person:</span>
+                                <span class="value">${result.personName}</span>
+                            </div>
+                            <div class="result-item">
+                                <span class="label">Accuracy:</span>
+                                <span class="value">${(result.accuracy * 100).toFixed(2)}%</span>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+            } catch (error) {
+                console.error('Test API error:', error);
+                showError('API Test Failed', error.message);
+            }
+        };
+
+        // Main analyze function
+        document.getElementById('analyseBtn').onclick = async function() {
+            const algorithm = document.getElementById('algorithm').value;
+            const personName = document.getElementById('personName').value.trim();
+
+            console.log('Button clicked');
+            console.log('Algorithm value:', algorithm);
+            console.log('Person name value:', personName);
+
+            if (!algorithm) {
+                showError('Please select an algorithm first');
+                return;
+            }
+
+            if (!personName) {
+                showError('Please enter the person\'s name');
+                document.getElementById('personName').focus();
+                return;
+            }
+            
+            const output = document.getElementById('output');
+            output.innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p>Analyzing breathing patterns for ${personName} using ${algorithm}...</p>
+                </div>
+            `;
+            
+            try {
+                console.log('Making request to /analyse with:', { algorithm, personName });
+
+                const response = await fetch('/analyse', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ algorithm, personName })
+                });
+
+                console.log('Response status:', response.status);
+                console.log('Response headers:', response.headers);
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    console.error('Response not OK:', errorData);
+                    throw new Error(
+                        errorData.error ||
+                        `Server responded with ${response.status}: ${response.statusText}`
+                    );
+                }
+
+                const result = await response.json();
+                console.log('Analysis result:', result);
+                
+                if (result.status === 'error') {
+                    throw new Error(result.error || 'Unknown error occurred');
+                }
+                
+                // Format the classification report for display
+                let reportText = `Analysis for: ${result.personName}\n\n`;
+                if (result.report) {
+                    reportText += `Accuracy: ${(result.accuracy * 100).toFixed(2)}%\n\n`;
+                    reportText += 'Classification Report:\n';
+                    reportText += '====================\n';
+                    
+                    // Add metrics for each class
+                    for (const [key, value] of Object.entries(result.report)) {
+                        if (key === 'accuracy') continue;
+                        if (typeof value === 'object') {
+                            reportText += `\nClass ${key}:\n`;
+                            reportText += `  Precision: ${(value.precision * 100).toFixed(2)}%\n`;
+                            reportText += `  Recall: ${(value.recall * 100).toFixed(2)}%\n`;
+                            reportText += `  F1-Score: ${(value['f1-score'] * 100).toFixed(2)}%\n`;
+                            reportText += `  Support: ${value.support}\n`;
+                        }
+                    }
+                    
+                    // Add overall accuracy
+                    reportText += '\nOverall Accuracy:\n';
+                    reportText += '================\n';
+                    reportText += `Accuracy: ${(result.accuracy * 100).toFixed(2)}%\n`;
+                }
+                
+                output.innerHTML = `
+                    <div class="result-header">
+                        <i class="fas fa-check-circle success"></i>
+                        <h3>Analysis Complete</h3>
+                        <span class="algorithm-tag">${result.algorithm}</span>
+                    </div>
+                    <div class="result-content">
+                        <div class="result-item">
+                            <span class="label">Person:</span>
+                            <span class="value">${result.personName}</span>
+                        </div>
+                        <div class="result-item">
+                            <span class="label">Status:</span>
+                            <span class="value success">Success</span>
+                        </div>
+                        <div class="result-item">
+                            <span class="label">Algorithm:</span>
+                            <span class="value">${result.algorithm}</span>
+                        </div>
+                        <div class="result-item">
+                            <span class="label">Accuracy:</span>
+                            <span class="value">${(result.accuracy * 100).toFixed(2)}%</span>
+                        </div>
+                        <div class="result-item full-width">
+                            <span class="label">Detailed Report:</span>
+                            <div class="value result-output">${reportText.replace(/\n/g, '<br>')}</div>
+                        </div>
+                        <div class="result-actions">
+                            <button class="action-btn" onclick="exportResults('${result.personName}', '${result.algorithm}')"><i class="fas fa-download"></i> Export</button>
+                            <button class="action-btn"><i class="fas fa-redo"></i> Run Again</button>
+                        </div>
+                    </div>
+                `;
+                
+                // Add click handler for Run Again button
+                const runAgainBtn = output.querySelector('.result-actions .action-btn:last-child');
+                runAgainBtn.onclick = function() {
+                    document.getElementById('analyseBtn').click();
+                };
+                
+            } catch (error) {
+                console.error('Analysis error:', error);
+                console.error('Error stack:', error.stack);
+
+                let errorMessage = 'Analysis could not be completed';
+                let errorDetails = error.message;
+
+                // Provide specific error messages based on error type
+                if (error.message.includes('Person name is required')) {
+                    errorMessage = 'Please enter the person\'s name';
+                    document.getElementById('personName').focus();
+                } else if (error.message.includes('not supported')) {
+                    errorMessage = 'Selected algorithm is not available';
+                } else if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
+                    errorMessage = 'Cannot connect to server';
+                    errorDetails = 'Please make sure the server is running and try again.';
+                } else if (error.message.includes('Required data files are missing')) {
+                    errorMessage = 'Data files are missing';
+                    errorDetails = 'The server is missing required data files. Please contact the administrator.';
+                } else if (error.message.includes('Failed to complete analysis')) {
+                    errorMessage = 'Analysis failed to complete';
+                    errorDetails = 'There was an error during the analysis process. Please try again with a different algorithm.';
+                } else if (error.message.includes('Server responded with')) {
+                    errorMessage = 'Server error occurred';
+                    errorDetails = 'The server encountered an error. Please try again later.';
+                }
+
+                console.error('Final error message:', errorMessage);
+                console.error('Final error details:', errorDetails);
+
+                showError(errorMessage, errorDetails);
+            }
+        };
+
+        // Function to show error message
+        function showError(message, details = '') {
+            const output = document.getElementById('output');
+
+            // If details is an object, try to format it nicely
+            let detailsText = '';
+            if (details) {
+                if (typeof details === 'object') {
+                    try {
+                        detailsText = JSON.stringify(details, null, 2);
+                    } catch (e) {
+                        detailsText = String(details);
+                    }
+                } else {
+                    detailsText = String(details);
+                }
+            }
+
+            output.innerHTML = `
+                <div class="error-message">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <div>
+                        <p><strong>${message}</strong></p>
+                        ${detailsText ? `<pre class="error-details">${detailsText}</pre>` : ''}
+                        <p class="suggestion">
+                            <i class="fas fa-lightbulb"></i> Try these steps:
+                            <ol>
+                                <li>Check if the server is running</li>
+                                <li>Verify that all required data files are in the 'outputs' directory</li>
+                                <li>Check the browser's developer console for more details</li>
+                                <li>Try refreshing the page and try again</li>
+                            </ol>
+                        </p>
+                    </div>
+                </div>
+            `;
+
+            // Log the full error to console
+            console.error('Error:', message);
+            if (detailsText) {
+                console.error('Error details:', detailsText);
+            }
+        }
+
+        // Function to export results
+        function exportResults(personName = '', algorithm = '') {
+            const resultOutput = document.querySelector('.result-output');
+            if (!resultOutput) {
+                showError('No results to export');
+                return;
+            }
+
+            let exportText = `AI BREATH ANALYSIS REPORT\n`;
+            exportText += `==========================\n\n`;
+            exportText += `Generated on: ${new Date().toLocaleString()}\n`;
+            exportText += `Person: ${personName || 'N/A'}\n`;
+            exportText += `Algorithm Used: ${algorithm || 'N/A'}\n\n`;
+            exportText += resultOutput.innerText;
+
+            const blob = new Blob([exportText], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `breath_analysis_${personName.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+    </script>
+</body>
+</html>

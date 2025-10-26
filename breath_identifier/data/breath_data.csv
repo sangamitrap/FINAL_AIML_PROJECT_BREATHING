@@ -1,9 +1,0 @@
-import csv
-
-# Data to add
-new_data = [5, "Eva", 32, 21]
-
-with open("dataset.csv", mode="a", newline="") as file:
-    writer = csv.writer(file)
-    writer.writerow(new_data)
-
